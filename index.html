@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventory & Monitoring FPAT</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Inventory & Monitoring FPAT</h1>
+      <p class="subtitle">Acuan Lookup: Google Drive (dbmaster / dbset.xlsx) • Transaksi: Google Sheets</p>
+    </div>
+    <div class="header-actions">
+      <span id="connStatus" class="badge badge-warn">Mode Demo / Belum Terhubung API</span>
+      <button id="btnConfig" class="btn btn-outline">Pengaturan API</button>
+      <button id="btnRefresh" class="btn btn-primary">Refresh Data</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI CARDS -->
+    <section class="kpi-grid">
+      <div class="card kpi-card">
+        <span class="kpi-label">Total Unit Aktif (Master)</span>
+        <strong id="kpiTotalUnit" class="kpi-value">0</strong>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-label">Barang Masuk (Dari Toko)</span>
+        <strong id="kpiMasukToko" class="kpi-value text-green">0</strong>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-label">Barang Masuk (Pembelian Baru)</span>
+        <strong id="kpiMasukBaru" class="kpi-value text-blue">0</strong>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-label">Barang Keluar</span>
+        <strong id="kpiKeluar" class="kpi-value text-amber">0</strong>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-label">FPAT Pending / Approved</span>
+        <strong id="kpiFpatAktif" class="kpi-value text-purple">0</strong>
+      </div>
+    </section>
+
+    <!-- NAVIGATION TABS -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="tab-masuk">1. Barang Masuk</button>
+      <button class="tab-btn" data-tab="tab-keluar">2. Barang Keluar</button>
+      <button class="tab-btn" data-tab="tab-fpat">3. Monitoring FPAT</button>
+      <button class="tab-btn" data-tab="tab-rekap">4. Master & Log Transaksi</button>
+    </nav>
+
+    <!-- TAB 1: BARANG MASUK -->
+    <section id="tab-masuk" class="tab-panel active">
+      <div class="card">
+        <h2>Input Barang Masuk</h2>
+        <div class="radio-group">
+          <label class="radio-card">
+            <input type="radio" name="kelompokMasuk" value="DARI_TOKO" checked />
+            <div>
+              <strong>Kelompok A: Masuk dari Toko (Via Tag)</strong>
+              <p>Tarik detail otomatis dari acuan <code>dbset.xlsx</code> berdasarkan <code>FH_LPBUD_NO_TAG</code>.</p>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="kelompokMasuk" value="BARU" />
+            <div>
+              <strong>Kelompok B: Pembelian Baru</strong>
+              <p>Input manual untuk aset/barang pengadaan baru beserta nomor FPAT.</p>
+            </div>
+          </label>
+        </div>
+
+        <!-- FORM KELOMPOK A: DARI TOKO -->
+        <form id="formMasukToko" class="form-grid">
+          <div class="form-group full-width">
+            <label for="scanTagInput">Input / Scan Nomor Tag (<code>FH_LPBUD_NO_TAG</code>) *</label>
+            <div class="input-with-btn">
+              <input type="text" id="scanTagInput" placeholder="Contoh: TAG-2026-001" required />
+              <button type="button" id="btnLookupTag" class="btn btn-secondary">Cari di dbmaster</button>
+            </div>
+            <small id="lookupFeedback" class="feedback-text"></small>
+          </div>
+
+          <div class="form-group">
+            <label>Nama Barang (Otomatis)</label>
+            <input type="text" id="tokoNama" readonly placeholder="-" />
+          </div>
+          <div class="form-group">
+            <label>Asal / Lokasi Sebelumnya</label>
+            <input type="text" id="tokoAsal" readonly placeholder="-" />
+          </div>
+          <div class="form-group">
+            <label>Harga / Nilai Aset</label>
+            <input type="text" id="tokoHarga" readonly placeholder="-" />
+          </div>
+          <div class="form-group">
+            <label>No. Seri</label>
+            <input type="text" id="tokoSeri" readonly placeholder="-" />
+          </div>
+          <div class="form-group">
+            <label for="tokoLokasiTujuan">Lokasi Tujuan Penerimaan *</label>
+            <input type="text" id="tokoLokasiTujuan" placeholder="Contoh: Gudang Utama / Kantor Cabang" required />
+          </div>
+          <div class="form-group">
+            <label for="tokoStatusBaru">Status Setelah Masuk *</label>
+            <select id="tokoStatusBaru">
+              <option value="READY">READY / TERSEDIA</option>
+              <option value="PERBAIKAN">PERBAIKAN / SERVICE</option>
+              <option value="CADANGAN">CADANGAN</option>
+            </select>
+          </div>
+
+          <div class="form-actions full-width">
+            <button type="submit" id="btnSubmitToko" class="btn btn-primary" disabled>Konfirmasi & Simpan Masuk dari Toko</button>
+          </div>
+        </form>
+
+        <!-- FORM KELOMPOK B: PEMBELIAN BARU -->
+        <form id="formMasukBaru" class="form-grid hidden">
+          <div class="form-group">
+            <label for="baruTag">Nomor Tag Baru (<code>FH_LPBUD_NO_TAG</code>) *</label>
+            <input type="text" id="baruTag" placeholder="Contoh: TAG-2026-099" required />
+          </div>
+          <div class="form-group">
+            <label for="baruNama">Nama Barang *</label>
+            <input type="text" id="baruNama" placeholder="Contoh: Laptop Lenovo ThinkPad" required />
+          </div>
+          <div class="form-group">
+            <label for="baruLokasi">Lokasi Penempatan *</label>
+            <input type="text" id="baruLokasi" placeholder="Contoh: Gudang IT" required />
+          </div>
+          <div class="form-group">
+            <label for="baruHarga">Harga Perolehan (Rp) *</label>
+            <input type="number" id="baruHarga" min="0" placeholder="Contoh: 12500000" required />
+          </div>
+          <div class="form-group">
+            <label for="baruSeri">Nomor Seri (Serial Number)</label>
+            <input type="text" id="baruSeri" placeholder="Contoh: SN-99887766" />
+          </div>
+          <div class="form-group">
+            <label for="baruFpat">Nomor FPAT *</label>
+            <input type="text" id="baruFpat" placeholder="Contoh: FPAT/2026/XII/001" required />
+          </div>
+
+          <div class="form-actions full-width">
+            <button type="submit" class="btn btn-primary">Simpan Pembelian Baru</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 2: BARANG KELUAR -->
+    <section id="tab-keluar" class="tab-panel">
+      <div class="card">
+        <h2>Input Barang Keluar / Mutasi</h2>
+        <form id="formBarangKeluar" class="form-grid">
+          <div class="form-group">
+            <label for="keluarTag">Pilih / Masukkan Nomor Tag *</label>
+            <input type="text" id="keluarTag" list="masterTagList" placeholder="Ketik atau pilih Tag dari Master" required />
+            <datalist id="masterTagList"></datalist>
+          </div>
+          <div class="form-group">
+            <label for="keluarNama">Nama Barang</label>
+            <input type="text" id="keluarNama" readonly placeholder="Terisi otomatis dari Master" />
+          </div>
+          <div class="form-group">
+            <label for="keluarFpat">Nomor FPAT *</label>
+            <input type="text" id="keluarFpat" placeholder="Contoh: FPAT/2026/XII/005" required />
+          </div>
+          <div class="form-group">
+            <label for="keluarTujuan">Lokasi Tujuan / Toko Penerima *</label>
+            <input type="text" id="keluarTujuan" placeholder="Contoh: Toko Pantoloan" required />
+          </div>
+          <div class="form-group">
+            <label for="keluarUser">PIC / User Penerima *</label>
+            <input type="text" id="keluarUser" placeholder="Nama penanggung jawab" required />
+          </div>
+          <div class="form-group">
+            <label for="keluarCatatan">Catatan Tambahan</label>
+            <input type="text" id="keluarCatatan" placeholder="Opsional" />
+          </div>
+          <div class="form-actions full-width">
+            <button type="submit" class="btn btn-warning">Konfirmasi Barang Keluar</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: MONITORING FPAT -->
+    <section id="tab-fpat" class="tab-panel">
+      <div class="card">
+        <h2>Input & Update Status Monitoring FPAT</h2>
+        <form id="formFpat" class="form-grid">
+          <div class="form-group">
+            <label for="fpatNomor">Nomor FPAT *</label>
+            <input type="text" id="fpatNomor" placeholder="Contoh: FPAT/2026/XII/001" required />
+          </div>
+          <div class="form-group">
+            <label for="fpatTag">Nomor Tag / Item Terkait *</label>
+            <input type="text" id="fpatTag" placeholder="Contoh: TAG-2026-001" required />
+          </div>
+          <div class="form-group">
+            <label for="fpatStatus">Status FPAT *</label>
+            <select id="fpatStatus" required>
+              <option value="Pending">Pending</option>
+              <option value="Approved">Approved</option>
+              <option value="Closed">Closed</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="fpatKet">Keterangan / Update Progres</label>
+            <input type="text" id="fpatKet" placeholder="Catatan approval atau penyelesaian" />
+          </div>
+          <div class="form-actions full-width">
+            <button type="submit" class="btn btn-primary">Simpan / Update Status FPAT</button>
+          </div>
+        </form>
+
+        <h3 class="mt-2">Daftar Monitoring FPAT</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>No. FPAT</th>
+                <th>Tanggal</th>
+                <th>No. Tag</th>
+                <th>Status</th>
+                <th>Keterangan</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyFpat"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MASTER & LOG TRANSAKSI -->
+    <section id="tab-rekap" class="tab-panel">
+      <div class="card">
+        <div class="table-header">
+          <h2>Data Master Inventory (<code>Master_Data</code>)</h2>
+          <input type="search" id="searchMaster" placeholder="Cari Tag, Nama, atau Lokasi..." />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>No. Tag</th>
+                <th>Nama Barang</th>
+                <th>Lokasi</th>
+                <th>Harga</th>
+                <th>No. Seri</th>
+                <th>Status</th>
+                <th>PIC / User</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyMaster"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mt-2">
+        <h2>Log Transaksi (<code>Log_Transaksi</code>)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Jenis / Sumber</th>
+                <th>No. Tag</th>
+                <th>Nama Barang</th>
+                <th>Lokasi / Tujuan</th>
+                <th>No. FPAT</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyLog"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL KONFIGURASI WEB APP URL -->
+  <div id="configModal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Hubungkan Google Apps Script Web App</h3>
+      <p>Masukkan URL Web App hasil deploy dari <code>Code.gs</code> agar aplikasi terhubung langsung ke Google Drive (<code>dbmaster/dbset.xlsx</code>) dan Google Sheets.</p>
+      <div class="form-group">
+        <label for="gasUrlInput">Google Apps Script Web App URL</label>
+        <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCloseModal" class="btn btn-outline">Batal</button>
+        <button type="button" id="btnSaveGasUrl" class="btn btn-primary">Simpan & Hubungkan</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
